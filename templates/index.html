@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Document Generator</title>
+  <style>
+    body { background-color:#f8f9fc; font-family:"Segoe UI", Tahoma, Geneva, Verdana, sans-serif; }
+    .form-container { max-width:980px; margin:40px auto; padding:30px; background:#fff; border-radius:8px; box-shadow:0 2px 12px rgba(0,0,0,.1); }
+    h2 { font-size:1.8rem; margin:0 0 20px; color:#0b2b5c; }
+    h3 { margin:18px 0 10px; color:#0b2b5c; }
+    label { font-weight:500; margin-bottom:6px; display:block; color:#333; }
+
+    /* Drop zones */
+    .drop-zone {
+      position: relative;
+      padding: 30px;
+      border: 2px dashed #ccc;
+      border-radius: 8px;
+      text-align: center;
+      margin-bottom: 20px;
+      cursor: pointer;
+      transition: background .3s, border-color .3s;
+      user-select: none;
+    }
+    .drop-zone.dragover { background:#eef3ff; border-color:#0b2b5c; }
+    .file-input-overlay {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    button { background:#0b2b5c; color:#fff; border:none; padding:12px 20px; font-size:1rem; border-radius:4px; cursor:pointer; }
+    button:hover { background:#0a244d; }
+    button:disabled { opacity:.6; cursor:not-allowed; }
+
+    /* preview UI */
+    .chips { display:flex; flex-wrap:wrap; gap:10px; margin-top:8px; }
+    .chip { display:inline-flex; align-items:center; gap:6px; border:1px solid #e0e6ef; padding:6px 10px; border-radius:16px; font-size:.95rem; }
+    .chip input { transform: translateY(1px); }
+
+    table { width:100%; border-collapse:collapse; margin-top:8px; font-size:.95rem; }
+    thead th { position:sticky; top:0; background:#f3f6fb; z-index:1; border-bottom:1px solid #e6ecf5; padding:8px; }
+    tbody td { border-bottom:1px solid #f0f3f8; padding:6px 8px; }
+    .table-wrap { overflow:auto; max-height:420px; border:1px solid #e6ecf5; border-radius:6px; }
+
+    .actions { display:flex; gap:10px; align-items:center; margin-top:16px; flex-wrap: wrap; }
+    .muted { color:#697386; font-size:.9rem; }
+    .inline { display:flex; align-items:center; gap:8px; }
+  </style>
+</head>
+<body>
+  <!-- Upload / Submit -->
+  <div class="form-container">
+    <h2>Generate Contracts</h2>
+    <p>Upload your <strong>CSV</strong> and <strong>Word template</strong>. You’ll get a ZIP with one DOCX per row (and PDFs if enabled).</p>
+
+    <form id="upload-form">
+      <label for="csv_file">Upload CSV:</label>
+      <label class="drop-zone" id="csv-drop-zone">
+        Drag & drop CSV here or click to upload
+        <input type="file" name="csv_file" id="csv_file" accept=".csv" class="file-input-overlay" />
+      </label>
+
+      <label for="docx_template">Upload Word Template (.docx):</label>
+      <label class="drop-zone" id="docx-drop-zone">
+        Drag & drop DOCX here or click to upload
+        <input type="file" name="docx_template" id="docx_template" accept=".docx" class="file-input-overlay" />
+      </label>
+
+      <div class="inline" style="margin-top:-8px;">
+        <input type="checkbox" id="make_pdfs" name="make_pdfs" value="true" />
+        <label for="make_pdfs" style="margin:0;">Also generate PDFs</label>
+      </div>
+
+      <div class="actions">
+        <button id="btn-generate" type="submit" disabled>Generate Documents</button>
+        <span id="hint" class="muted">Upload both files to preview headers & rows.</span>
+      </div>
+    </form>
+  </div>
+
+  <!-- Preview / Selection -->
+  <div id="preview-container" class="form-container" style="display:none; margin-top:20px;">
+    <h2>Preview & Select</h2>
+
+    <h3>Headers</h3>
+    <div id="headers-area" class="chips"></div>
+
+    <div class="actions" style="margin-top:8px;">
+      <button id="select-all-headers" type="button">Select all</button>
+      <button id="clear-all-headers" type="button">Clear all</button>
+    </div>
+
+    <h3 style="margin-top:18px;">Rows</h3>
+    <div id="rows-meta" class="muted"></div>
+    <div id="rows-area" class="table-wrap"></div>
+
+    <div class="actions">
+      <button id="select-all-rows" type="button">Select all shown</button>
+      <button id="clear-all-rows" type="button">Clear all shown</button>
+      <span class="muted">Showing a preview; selections apply to generation.</span>
+    </div>
+  </div>
+
+  <script>
+    // ---------- Wire drop zones (native input overlay) ----------
+    function wireDropZone(zoneId, inputId, placeholderText) {
+      const dz = document.getElementById(zoneId);
+      const input = document.getElementById(inputId);
+
+      function setLabel(text) {
+        if (!dz.firstChild || dz.firstChild.nodeType !== Node.TEXT_NODE) {
+          dz.insertBefore(document.createTextNode(text), dz.firstChild);
+        } else {
+          dz.firstChild.nodeValue = text;
+        }
+      }
+      setLabel(placeholderText);
+
+      dz.addEventListener("dragover", e => { e.preventDefault(); dz.classList.add("dragover"); });
+      ["dragleave", "dragend", "drop"].forEach(ev =>
+        dz.addEventListener(ev, () => dz.classList.remove("dragover"))
+      );
+
+      dz.addEventListener("drop", (e) => {
+        e.preventDefault();
+        if (e.dataTransfer?.files?.length) {
+          input.files = e.dataTransfer.files;
+          input.dispatchEvent(new Event("change"));
+        }
+      });
+
+      input.addEventListener("change", () => {
+        if (input.files.length > 0) {
+          setLabel(input.files[0].name);
+          maybePreview();
+        } else {
+          setLabel(placeholderText);
+        }
+      });
+    }
+
+    wireDropZone("csv-drop-zone", "csv_file", "Drag & drop CSV here or click to upload");
+    wireDropZone("docx-drop-zone", "docx_template", "Drag & drop DOCX here or click to upload");
+
+    // ---------- State ----------
+    let currentHeaders = [], currentRows = [];
+    const MAX_PREVIEW_ROWS = 200;
+
+    // ---------- Preview after both files chosen ----------
+    async function maybePreview() {
+      const csvFile = document.getElementById("csv_file").files[0];
+      const docxFile = document.getElementById("docx_template").files[0];
+      const btnGen = document.getElementById("btn-generate");
+      const hint = document.getElementById("hint");
+
+      if (!csvFile || !docxFile) { btnGen.disabled = true; return; }
+
+      const fd = new FormData();
+      fd.append("csv_file", csvFile);
+
+      try {
+        const r = await fetch("/api/preview", { method: "POST", body: fd });
+        const info = await r.json();
+        if (!info.ok) throw new Error(info.error || "Preview failed");
+        currentHeaders = info.headers || [];
+        currentRows = info.rows || [];
+
+        renderPreview(currentHeaders, currentRows);
+        btnGen.disabled = false;
+        hint.textContent = "Headers/rows selected will be used for generation.";
+      } catch (err) {
+        console.error(err);
+        alert("Preview error: " + err.message);
+        btnGen.disabled = true;
+      }
+    }
+
+    function renderPreview(headers, rows) {
+      const pc = document.getElementById("preview-container");
+      pc.style.display = "block";
+
+      const headersArea = document.getElementById("headers-area");
+      headersArea.innerHTML = headers.map(h => `
+        <label class="chip">
+          <input type="checkbox" class="hdrchk" data-h="${h}" checked />
+          <span>${h}</span>
+        </label>
+      `).join("");
+
+      const rowsArea = document.getElementById("rows-area");
+      const countText = document.getElementById("rows-meta");
+      const total = rows.length, shown = Math.min(total, MAX_PREVIEW_ROWS);
+      countText.textContent = `Showing ${shown} of ${total} rows`;
+
+      const thead = `
+        <thead>
+          <tr>
+            <th style="width:48px;"><input type="checkbox" id="row-all" checked /></th>
+            ${headers.map(h => `<th>${escapeHtml(h)}</th>`).join("")}
+          </tr>
+        </thead>`;
+      const tbody = `
+        <tbody>
+          ${rows.slice(0, shown).map((r, i) => `
+            <tr>
+              <td><input type="checkbox" class="rowchk" data-i="${i}" checked /></td>
+              ${headers.map(h => `<td>${escapeHtml(r[h] || "")}</td>`).join("")}
+            </tr>
+          `).join("")}
+        </tbody>`;
+
+      rowsArea.innerHTML = `<table>${thead}${tbody}</table>`;
+      document.getElementById("row-all").addEventListener("change", (e) => {
+        document.querySelectorAll(".rowchk").forEach(cb => cb.checked = e.target.checked);
+      });
+
+      document.getElementById("select-all-headers").onclick = () =>
+        document.querySelectorAll(".hdrchk").forEach(cb => cb.checked = true);
+      document.getElementById("clear-all-headers").onclick = () =>
+        document.querySelectorAll(".hdrchk").forEach(cb => cb.checked = false);
+      document.getElementById("select-all-rows").onclick = () =>
+        document.querySelectorAll(".rowchk").forEach(cb => cb.checked = true);
+      document.getElementById("clear-all-rows").onclick = () =>
+        document.querySelectorAll(".rowchk").forEach(cb => cb.checked = false);
+    }
+
+    function escapeHtml(s) {
+      return String(s)
+        .replace(/&/g,"&amp;")
+        .replace(/</g,"&lt;")
+        .replace(/>/g,"&gt;")
+        .replace(/"/g,"&quot;");
+    }
+
+    // ---------- Submit (Generate) ----------
+    document.getElementById("upload-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const csvFile = document.getElementById("csv_file").files[0];
+      const docxFile = document.getElementById("docx_template").files[0];
+      if (!csvFile || !docxFile) { alert("Please upload both CSV and DOCX first."); return; }
+
+      const selectedHeaders = Array.from(document.querySelectorAll(".hdrchk"))
+        .filter(cb => cb.checked).map(cb => cb.dataset.h);
+      if (selectedHeaders.length === 0) { alert("Select at least one header."); return; }
+
+      const selectedRowIndices = Array.from(document.querySelectorAll(".rowchk"))
+        .filter(cb => cb.checked).map(cb => parseInt(cb.dataset.i, 10));
+
+      const makePdfs = document.getElementById("make_pdfs").checked ? "true" : "false";
+
+      const btn = document.getElementById("btn-generate");
+      const oldText = btn.textContent;
+      btn.disabled = true; btn.textContent = "Generating…";
+
+      try {
+        const fd = new FormData();
+        fd.append("csv_file", csvFile);
+        fd.append("docx_template", docxFile);
+        fd.append("selected_headers", JSON.stringify(selectedHeaders));
+        fd.append("selected_row_indices", JSON.stringify(selectedRowIndices));
+        fd.append("make_pdfs", makePdfs);
+
+        const r = await fetch("/api/generate", { method: "POST", body: fd });
+        const res = await r.json();
+        if (!res.success) throw new Error(res.error || "Generation failed");
+        window.location = res.download_url; // trigger ZIP download
+      } catch (err) {
+        console.error(err);
+        alert("Error: " + err.message);
+      } finally {
+        btn.disabled = false; btn.textContent = oldText;
+      }
+    });
+  </script>
+</body>
+</html>

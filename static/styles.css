@@ -1,0 +1,79 @@
+.modal-content-w {
+	padding: 20px;
+}
+.modal-content-w h2,
+.modal-content-w h3 {
+	font-size: 1.8rem;
+	margin: 0;
+	padding: 0;
+	color: #0b2b5c;
+}
+.modal-content-w .contact-comp {
+	margin-top: 34px;
+}
+.modal-close-btn {
+	top: 22px;
+	right: 22px;
+}
+.modal-content-w .contact-img {
+	margin-left: 30px;
+}
+.hs-input {
+	width: 100% !important;
+}
+.form-on-dark-bg p,
+.form-on-dark-bg label:not(.hs-error-msg) {
+	color: #fff !important;
+	font-weight: 400 !important;
+}
+.form-columns-2,
+.form-columns-1 {
+	max-width: 100% !important;
+}
+.form-on-dark-bg .submitted-message {
+	display: block;
+	color: #fff;
+	min-height: 80px;
+	height: 140px;
+	background: none;
+}
+.form-on-light-bg .submitted-message,
+.submitted-message {
+	display: block;
+	color: #2a2a2a;
+	font-weight: 400;
+	min-height: 80px;
+	height: 140px;
+	background: none;
+}
+.hs-input.hs-fieldtype-textarea,
+.form-on-light-bg textarea,
+.form-on-light-bg-2 textarea,
+.form-on-dark-bg textarea,
+.form-on-dark-bg-2 textarea {
+	min-height: 5rem;
+	font-size: 0.9rem;
+	line-height: 1rem;
+	font-weight: 400 !important;
+}
+.form-on-dark-bg label.hs-error-msg,
+label.hs-error-msg {
+	color: #ff0000 !important;
+}
+.hs-error-msg {
+	color: #ff0000 !important;
+}
+.form-on-light-bg p,
+.form-on-light-bg label:not(.hs-error-msg) {
+	font-weight: 400 !important;
+}
+
+@media only screen and (max-width: 767px) {
+	.w-richtext ul,
+	.w-richtext ol {
+		width: 100%;
+		max-width: 100%;
+		padding-left: 10px;
+		margin-left: 0;
+	}
+}
